@@ -155,6 +155,12 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
   const weiter = e => { if (gewollt() && !knopf.hidden && !spielt() && !document.hidden && !knopf.contains(e?.target)) start() }
   addEventListener('click', weiter); addEventListener('keydown', weiter); weiter()
   document.addEventListener('visibilitychange', () => { if (!document.hidden) weiter(); else if (spielt()) { zeige(false); clearInterval(uhr); ac.suspend() } })
+  // Sofort auf einen anderen Klang umblenden, statt den laufenden Akkord abzuwarten
+  addEventListener('klang', () => {
+    if (!spielt()) return
+    const alt = werk; blende(0, .5); setTimeout(() => alt.aus.disconnect(), 600)
+    werk = klangwerk(ac); naechster = 0; planen(); blende(klangLautstaerke(knopf.dataset.laut), 1)
+  })
   addEventListener('seite', () => { if (spielt()) knopf.hidden ? stopp() : blende(klangLautstaerke(knopf.dataset.laut), 1) })
   addEventListener('pageshow', e => { if (e.persisted) gewollt() ? weiter() : spielt() && stopp() })
 })()
@@ -164,7 +170,15 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
 ;(() => {
   const notfall = {}, $ = (s, w = document) => w.querySelector(s)
   let haupt, vorlage, leer
-  const neueSeite = () => { haupt = $('#inhalt > section'); vorlage = $('#vorlage'); leer = haupt.innerHTML; alles() }
+  // Musik zum Probehören, gilt bis der Tab geschlossen wird
+  let klang; try { klang = sessionStorage.getItem('mindexplosion-klang') } catch {}
+  const musik = () => { const k = $('.musik'), w = $('#vorschau-klang'); if (!k) return w.parentElement.remove(); if (klang && KLAENGE[klang]) { k.dataset.klang = w.value = klang; k.hidden = false } }
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'vorschau-klang' || !e.target.value) return
+    klang = e.target.value; try { sessionStorage.setItem('mindexplosion-klang', klang) } catch {}
+    musik(); const k = $('.musik'); k.ariaPressed === 'true' ? dispatchEvent(new Event('klang')) : k.click()
+  })
+  const neueSeite = () => { musik(); haupt = $('#inhalt > section'); vorlage = $('#vorlage'); leer = haupt.innerHTML; alles() }
   const lesen = k => { try { const x = JSON.parse(localStorage.getItem('mindexplosion-' + k)); return Array.isArray(x) ? x : [] } catch { return notfall[k] ?? [] } }
   const schreiben = (k, x) => { notfall[k] = x; try { localStorage.setItem('mindexplosion-' + k, JSON.stringify(x)) } catch {} }
   const merk = () => new Set(lesen('merk')), korb = () => new Map(lesen('korb').filter(p => Array.isArray(p) && p[1] > 0))
@@ -201,6 +215,11 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
     }
     const { versand, frei } = vorlage.dataset, porto = +frei && zwischen >= +frei ? 0 : +versand, dd = k.querySelectorAll('.summe dd')
     dd[0].textContent = euro(zwischen); dd[1].textContent = porto ? euro(porto) : 'kostenlos'; dd[2].textContent = euro(zwischen + porto)
+    const bf = $('.bisfrei', k)
+    if (bf) {
+      const fehlt = frei - zwischen, p = $('p', bf); $('progress', bf).value = Math.min(zwischen, frei); p.textContent = fehlt > 0 ? 'Noch ' : 'Dein Versand ist kostenlos.'
+      if (fehlt > 0) p.append(Object.assign(document.createElement('strong'), { textContent: euro(fehlt) }), ' bis zum kostenlosen Versand')
+    }
     haupt.replaceChildren(k)
   }
   const alles = () => {
