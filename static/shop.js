@@ -1,0 +1,77 @@
+// ---------- Verwandlung im Hintergrund ----------
+// Beim Scrollen zerspringt jedes Bild in Farbpunkte, die sich zum nächsten zusammensetzen.
+(() => {
+  const box = document.getElementById('wesen'), cv = box.firstElementChild, g = cv.getContext('2d')
+  let ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const SRC = ['1.svg', '2.svg', '3.svg', '4.webp'].map(f => 'static/metamorphose/' + f)
+  const mode = box.dataset.stage, N = innerWidth < 760 ? 2600 : 6500, G = 200
+  let imgs = [], pts = [], W, H, cx, cy, size, p = 0, ziel = 0, laeuft = false
+  const laden = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s })
+  const punkte = img => {
+    const c = document.createElement('canvas'); c.width = c.height = G
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, G, G)
+    const d = x.getImageData(0, 0, G, G).data, ok = []
+    for (let i = 0; i < G * G; i++) if (d[i * 4 + 3] > 110) ok.push(i)
+    return Array.from({ length: N }, () => { const i = ok[Math.random() * ok.length | 0]; return [(i % G) / G - .5, (i / G | 0) / G - .5, `rgb(${d[i * 4]},${d[i * 4 + 1]},${d[i * 4 + 2]})`] })
+  }
+  const wurf = Array.from({ length: N }, () => { const a = Math.random() * 6.283, r = .12 + Math.random() ** 2 * .75; return [Math.cos(a) * r, Math.sin(a) * r, 1 + Math.random() * 1.7] })
+  const mass = () => {
+    const dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const schmal = W < 900; size = schmal ? Math.min(W * 1.15, H * .75) : mode === 'scroll' ? Math.min(W * .6, H * 1.02) : Math.min(W * .85, H * 1.25); cx = schmal ? W * .5 : W * (mode === 'scroll' ? .71 : .53); cy = H * (schmal ? .46 : .53)
+  }
+  const bild = (i, alpha, t) => {
+    if (alpha <= .01) return
+    g.globalAlpha = alpha; const im = imgs[i], x = cx - size / 2, y = cy - size / 2
+    if (i === 3 && !ruhig) { // Flügelschlag: beide Hälften zur Körperachse hin stauchen
+      const f = .83 + .17 * Math.cos(t / 620), h = im.width / 2, m = im.width * .5065, w = size * f, y2 = y + Math.sin(t / 620) * size * .012
+      g.drawImage(im, 0, 0, m, im.height, cx - w * .5, y2, w * .5 + .6, size)
+      g.drawImage(im, m, 0, im.width - m, im.height, cx, y2, w * (1 - m / im.width), size)
+    } else g.drawImage(im, x, y, size, size)
+  }
+  const zeichne = t => {
+    p += (ziel - p) * (ruhig ? 1 : .09); if (Math.abs(ziel - p) < .001) p = ziel
+    g.globalAlpha = 1; g.clearRect(0, 0, W, H)
+    const i = Math.min(2, Math.floor(p)), m = Math.max(0, Math.min(1, (p - i - .22) / .56))
+    if (ruhig) { bild(m < .5 ? i : i + 1, 1, t) } else {
+      bild(i, 1 - m * 5, t); bild(i + 1, (m - .8) * 5, t)
+      if (m > 0 && m < 1) {
+        const a = pts[i], b = pts[i + 1], e = m * m * (3 - 2 * m), k = Math.sin(Math.PI * m)
+        g.globalAlpha = Math.min(1, m * 6, (1 - m) * 6)
+        for (let j = 0; j < N; j++) { const A = a[j], B = b[j], w = wurf[j]; g.fillStyle = m < .5 ? A[2] : B[2]; const s = w[2] * (1 + k * .5)
+          g.fillRect(cx + (A[0] + (B[0] - A[0]) * e + w[0] * k) * size, cy + (A[1] + (B[1] - A[1]) * e + w[1] * k) * size, s, s) }
+      }
+    }
+    if (p !== ziel || (p > 2.7 && !ruhig && !document.hidden)) requestAnimationFrame(zeichne); else laeuft = false
+  }
+  const los = () => { if (!laeuft && imgs.length) { laeuft = true; requestAnimationFrame(zeichne) } }
+  const scroll = () => { const max = document.documentElement.scrollHeight - innerHeight; ziel = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) * 3 : 3; los() }
+  Promise.all(SRC.map(laden)).then(r => {
+    imgs = r; mass()
+    // Als lokale Datei geöffnet, dürfen Browser die Bildpunkte nicht lesen: dann nur überblenden.
+    let einfach = false; if (!ruhig) try { pts = r.map(punkte) } catch { einfach = true }
+    if (einfach) ruhig = true
+    if (mode === 'scroll') { addEventListener('scroll', scroll, { passive: true }); scroll(); p = ziel }
+    else if (mode === 'schlupf') { p = 2; ziel = 2; zeichne(0); setTimeout(() => { ziel = 3; los() }, 700) }
+    else { p = ziel = mode - 1; zeichne(0) }
+    addEventListener('resize', () => { mass(); mode === 'scroll' ? scroll() : los() })
+    document.addEventListener('visibilitychange', los); box.classList.add('da')
+  }).catch(() => {})
+  const v = document.querySelector('.film video')
+  if (v && !ruhig) new IntersectionObserver(([e]) => e.isIntersecting ? v.play().catch(() => {}) : v.pause(), { threshold: .2 }).observe(v)
+})()
+// ---------- Bedienung ----------
+document.addEventListener('change', e => {
+  const t = e.target
+  if (t.matches('input[data-tier]')) {
+    document.getElementById('preis').textContent = t.dataset.preis; document.getElementById('grund').textContent = t.dataset.grund
+    const a = document.getElementById('aktion'); a.textContent = t.dataset.aktion; a.hidden = !t.dataset.aktion
+    document.querySelectorAll('[data-flakon]').forEach(f => { f.hidden = f.dataset.flakon !== t.dataset.tier })
+  }
+  if (t.matches('[data-sofort], .filter select')) t.form.requestSubmit()
+})
+document.addEventListener('click', e => { if (e.target.closest('[data-drucken]')) print() })
+document.addEventListener('submit', e => { if (e.target.matches('[data-einmal]')) { if (e.target.dataset.weg) e.preventDefault(); e.target.dataset.weg = 1 } })
+addEventListener('pageshow', () => document.querySelectorAll('[data-weg]').forEach(f => delete f.dataset.weg))
+
+const zeige = t => { let h = document.getElementById('vorschau-hinweis'); h.textContent = t }
+document.addEventListener('submit', e => { e.preventDefault(); e.stopImmediatePropagation(); zeige('Das ist nur eine Vorschau. Warenkorb, Suche und Kasse arbeiten erst im echten Shop.') }, true)
