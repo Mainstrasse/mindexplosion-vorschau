@@ -79,10 +79,15 @@ address{font-style:normal;margin-bottom:14px}.fliess{white-space:pre-wrap;backgr
 @media(max-width:899px){.ueber{text-shadow:0 0 10px #000,0 0 3px #000}}
 .stufen dd strong{display:block;margin-top:4px}.kauf>.weiter{margin-top:10px}
 form+h2{margin-top:28px}
-@media(max-width:380px){.kopf .breit{gap:8px}.logo{font-size:1.1rem;gap:6px}.logo img{width:32px;height:32px}.werk{gap:0}}
+@media(max-width:400px){.kopf .breit{gap:8px}.logo{font-size:1.1rem;gap:6px}.logo img{width:32px;height:32px}.werk{gap:0}}
 h1{overflow-wrap:break-word;hyphens:auto}
 @media(max-width:380px){.seite h1{font-size:2rem}}
 .summe .ges dd{white-space:nowrap}
 .buehne{position:relative}.merken.mittext{z-index:2}.merken.mittext button{display:flex;align-items:center;gap:8px;width:auto;padding:0 14px;font:600 .95rem var(--sans)}
 .galerie{list-style:none;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:14px 0 0;justify-content:center}.galerie a{display:block;border:2px solid var(--rand);border-radius:10px;overflow:hidden;line-height:0}.galerie a[aria-current]{border-color:var(--magenta-hell)}.galerie img{width:64px;height:76px;object-fit:cover}
 .galerie{margin-bottom:28px}.merken.mittext button{border:1px solid var(--rand)}
+.musik{display:flex;align-items:center;gap:8px;min-width:44px;height:44px;padding:0 10px;margin-left:auto;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;cursor:pointer}.musik+.werk{margin-left:-26px}.musik[aria-pressed=true]{color:var(--magenta-hell);background:rgba(179,47,139,.22)}
+@media(max-width:899px){.musik span{display:none}}
+@media(max-width:520px){.kopf .breit{gap:8px}.musik+.werk{margin-left:-8px}}
+@media print{.musik{display:none}}
+@media(max-width:345px){.logo img{display:none}}
