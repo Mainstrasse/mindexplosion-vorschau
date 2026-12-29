@@ -90,4 +90,4 @@ h1{overflow-wrap:break-word;hyphens:auto}
 @media(max-width:899px){.musik span{display:none}}
 @media(max-width:520px){.kopf .breit{gap:8px}.musik+.werk{margin-left:-8px}}
 @media print{.musik{display:none}}
-@media(max-width:345px){.logo img{display:none}}
+#inhalt:focus{outline:0}@media(max-width:345px){.logo img{display:none}}

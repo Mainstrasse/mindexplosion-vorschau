@@ -1,6 +1,7 @@
 // ---------- Verwandlung im Hintergrund ----------
 // Beim Scrollen zerspringt jedes Bild in Farbpunkte, die sich zum nächsten zusammensetzen.
-(() => {
+const wesen = () => {
+  const ende = new AbortController(), { signal } = ende
   const box = document.getElementById('wesen'), cv = box.firstElementChild, g = cv.getContext('2d')
   let ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches
   const SRC = ['1.svg', '2.svg', '3.svg', '4.webp'].map(f => 'static/metamorphose/' + f)
@@ -41,24 +42,28 @@
           g.fillRect(cx + (A[0] + (B[0] - A[0]) * e + w[0] * k) * size, cy + (A[1] + (B[1] - A[1]) * e + w[1] * k) * size, s, s) }
       }
     }
+    if (signal.aborted) return
     if (p !== ziel || (p > 2.7 && !ruhig && !document.hidden)) requestAnimationFrame(zeichne); else laeuft = false
   }
   const los = () => { if (!laeuft && imgs.length) { laeuft = true; requestAnimationFrame(zeichne) } }
   const scroll = () => { const max = document.documentElement.scrollHeight - innerHeight; ziel = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) * 3 : 3; los() }
   Promise.all(SRC.map(laden)).then(r => {
+    if (signal.aborted) return
     imgs = r; mass()
     // Als lokale Datei geöffnet, dürfen Browser die Bildpunkte nicht lesen: dann nur überblenden.
     let einfach = false; if (!ruhig) try { pts = r.map(punkte) } catch { einfach = true }
     if (einfach) ruhig = true
-    if (mode === 'scroll') { addEventListener('scroll', scroll, { passive: true }); scroll(); p = ziel }
+    if (mode === 'scroll') { addEventListener('scroll', scroll, { passive: true, signal }); scroll(); p = ziel }
     else if (mode === 'schlupf') { p = 2; ziel = 2; zeichne(0); setTimeout(() => { ziel = 3; los() }, 700) }
     else { p = ziel = mode - 1; zeichne(0) }
-    addEventListener('resize', () => { mass(); mode === 'scroll' ? scroll() : los() })
-    document.addEventListener('visibilitychange', los); box.classList.add('da')
+    addEventListener('resize', () => { mass(); mode === 'scroll' ? scroll() : los() }, { signal })
+    document.addEventListener('visibilitychange', los, { signal }); box.classList.add('da')
   }).catch(() => {})
   const v = document.querySelector('.film video')
   if (v && !ruhig) new IntersectionObserver(([e]) => e.isIntersecting ? v.play().catch(() => {}) : v.pause(), { threshold: .2 }).observe(v)
-})()
+  return () => ende.abort()
+}
+let wesenEnde = wesen()
 // ---------- Bedienung ----------
 document.addEventListener('change', e => {
   const t = e.target
@@ -91,6 +96,39 @@ document.addEventListener('submit', async e => {
   } catch { location.reload() }
 })
 
+// ---------- Seitenwechsel ohne Neuladen ----------
+// Ein normales Neuladen würde die Musik abbrechen. Läuft sie, wird die nächste Seite geholt und nur der Inhalt getauscht.
+let musikLaeuft = () => false, holt, offen = location.pathname + location.search
+const gehe = async (url, { form, zurueck } = {}) => {
+  if (!musikLaeuft() && !zurueck) return location.href = url
+  holt?.abort(); const h = holt = new AbortController()
+  try {
+    const r = await fetch(url, { signal: h.signal, ...(form && { method: 'POST', body: new URLSearchParams(form) }) }), d = new DOMParser().parseFromString(await r.text(), 'text/html')
+    if (h.signal.aborted) return
+    const neu = d.querySelector('.musik'), z = new URL(r.url); if (!neu || !d.getElementById('wesen')) throw 0
+    z.hash = new URL(url, location).hash; const bleibt = form && z.pathname + z.search === offen ? scrollY : 0
+    if (!zurueck) { history.replaceState({ y: scrollY }, ''); history[z.href === location.href ? 'replaceState' : 'pushState']({ y: 0 }, '', z); history.scrollRestoration = 'manual' }
+    wesenEnde(); neu.replaceWith(document.querySelector('.musik')); document.title = d.title; document.body.replaceChildren(...d.body.childNodes); offen = location.pathname + location.search
+    wesenEnde = wesen(); dispatchEvent(new Event('seite'))
+    const m = document.getElementById('inhalt'); m.tabIndex = -1; m.focus({ preventScroll: true })
+    const anker = z.hash && document.getElementById(decodeURIComponent(z.hash.slice(1)))
+    anker ? anker.scrollIntoView({ behavior: 'instant' }) : scrollTo({ top: zurueck ? history.state?.y ?? 0 : bleibt, behavior: 'instant' })
+  } catch { if (!h.signal.aborted) zurueck ? location.reload() : location.href = form ? '/warenkorb' : url }
+}
+history.scrollRestoration = 'auto'
+addEventListener('popstate', () => { if (location.pathname + location.search !== offen) gehe(location.href, { zurueck: true }) })
+addEventListener('click', e => {
+  const a = e.target.closest?.('a[href]'); if (!a || !musikLaeuft() || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return
+  const u = new URL(a.href); if (u.origin !== location.origin || /\/(static|uploads|admin)(\/|$)/.test(u.pathname) || (u.hash && u.pathname + u.search === offen)) return
+  e.preventDefault(); gehe(u.href)
+})
+addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und andere Formulare laden normal.
+  const f = e.target, u = new URL(f.getAttribute('action') || location.href, location); if (e.defaultPrevented || !musikLaeuft()) return
+  const d = new FormData(f, e.submitter)
+  if (f.method === 'get') { e.preventDefault(); u.search = new URLSearchParams(d); gehe(u.href) }
+  else if (/^\/(warenkorb(\/dazu)?|merken)$/.test(u.pathname)) { e.preventDefault(); gehe(u.href, { form: d }) }
+})
+
 // ---------- Musik ----------
 // Wird im Browser erzeugt, es gibt keine Tondatei. verwandlung 0 = Raupe (dunkel, ruhig) bis 3 = Schmetterling (hell, mit Glöckchen).
 function klangwerk(ac) {
@@ -102,23 +140,34 @@ function klangwerk(ac) {
   for (let c = 0; c < 2; c++) { const d = hall.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / L) ** 3 }
   raum.buffer = hall; raum.connect(regler(.5, grenze))
   const ton = (form, f, cent, start, ende, wohin) => { const o = ac.createOscillator(); o.type = form; o.frequency.value = f; o.detune.value = cent; o.connect(wohin); o.start(start); o.stop(ende) }
-  const DAUER = 9
+  const SCHLAG = 60 / 68, DAUER = SCHLAG * 8, MUSTER = [0, 2, 4, 3, 1, 3, 2, 4] // zwei ruhige 4/4-Takte je Akkord
+  const rauschen = ac.createBuffer(1, ac.sampleRate / 5, ac.sampleRate); { const d = rauschen.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 }
+  const huelle = (a, laut, an, lang, wohin) => { const g = regler(0, wohin); g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + an); g.gain.exponentialRampToValueAtTime(.0001, a + lang); return g }
+  const puls = (a, laut) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(130, a); o.frequency.exponentialRampToValueAtTime(58, a + .12); o.connect(huelle(a, laut, .012, .45, grenze)); o.start(a); o.stop(a + .5) }
+  const wisch = (a, laut) => { const q = ac.createBufferSource(), f = ac.createBiquadFilter(); q.buffer = rauschen; f.type = 'bandpass'; f.frequency.value = 6500; q.connect(f); f.connect(huelle(a, laut, .03, .16, grenze)); q.start(a) }
+  const sanft = ac.createBiquadFilter(); sanft.type = 'lowpass'; sanft.frequency.value = 1500; sanft.connect(regler(.7, grenze)); sanft.connect(regler(.5, raum))
   let nr = 0
   return {
     aus, DAUER,
     takt(t, verwandlung) {
-      const hell = verwandlung / 3, noten = (verwandlung < 1.5 ? DUNKEL : HELL)[nr++ % 4], ende = t + DAUER + 6
+      const hell = verwandlung / 3, noten = (verwandlung < 1.5 ? DUNKEL : HELL)[nr++ % 4], ende = t + DAUER + 4
       const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .6; f.connect(regler(.7, grenze)); f.connect(regler(.6, raum))
       f.frequency.setValueAtTime(350 + 500 * hell, t); f.frequency.linearRampToValueAtTime(800 + 1500 * hell, t + DAUER * .6); f.frequency.linearRampToValueAtTime(350 + 400 * hell, ende)
       noten.forEach((n, i) => {
-        const g = regler(0, f), a = t + i * .35, laut = i ? .05 : .085
-        g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + 3.5); g.gain.setValueAtTime(laut, t + DAUER - 1); g.gain.linearRampToValueAtTime(0, ende)
+        const g = regler(0, f), a = t + i * .2, laut = i ? .042 : .075
+        g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + 2.4); g.gain.setValueAtTime(laut, t + DAUER - .5); g.gain.linearRampToValueAtTime(0, ende)
         ton('triangle', hz(n), -6, a, ende, g); ton(i ? 'sawtooth' : 'triangle', hz(n), 7, a, ende, g)
       })
-      for (let i = 0, anzahl = Math.round(1 + verwandlung * 1.7); i < anzahl; i++) {
-        const a = t + .5 + (i + Math.random() * .8) * (DAUER / anzahl), n = hz(GLOCKEN[Math.random() * GLOCKEN.length | 0]), seite = ac.createStereoPanner()
+      for (let i = 0; i < 16; i++) { // Achtel: Herzschlag auf 1 und 3, Wischen dazwischen, gezupfte Akkordtöne
+        const a = t + i * SCHLAG / 2
+        if (i % 4 === 0) puls(a, i % 8 ? .13 : .18)
+        if (i % 4 === 2) wisch(a, .035 + .02 * hell); else if (i % 2) wisch(a, .012)
+        if (i % 2 === 0 || Math.random() < .35) { const n = noten[MUSTER[i >> 1] % noten.length] + 12; ton('triangle', hz(n), 0, a, a + .9, huelle(a, i % 4 ? .035 : .05, .015, .85, sanft)) }
+      }
+      for (let i = 0, anzahl = Math.round(1 + verwandlung * 1.3); i < anzahl; i++) {
+        const a = t + Math.floor((i + Math.random()) * 16 / anzahl) * SCHLAG / 2, n = hz(GLOCKEN[Math.random() * GLOCKEN.length | 0]), seite = ac.createStereoPanner()
         seite.pan.value = Math.random() * 1.4 - .7; seite.connect(regler(.5, grenze)); seite.connect(regler(.9, raum))
-        for (const [mal, laut, lang] of [[1, .05, 3], [2.76, .014, 1.2]]) { const g = regler(0, seite); g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + .02); g.gain.exponentialRampToValueAtTime(.0001, a + lang); ton('sine', n * mal, 0, a, a + lang, g) }
+        for (const [mal, laut, lang] of [[1, .045, 3], [2.76, .012, 1.2]]) ton('sine', n * mal, 0, a, a + lang, huelle(a, laut, .02, lang, seite))
       }
     }
   }
@@ -130,6 +179,7 @@ function klangwerk(ac) {
   const gewollt = () => { try { return sessionStorage.getItem('klang') === 'an' } catch { return false } }
   const merke = an => { try { an ? sessionStorage.setItem('klang', 'an') : sessionStorage.removeItem('klang') } catch {} }
   const spielt = () => knopf.getAttribute('aria-pressed') === 'true'
+  musikLaeuft = spielt
   const stufe = () => { const s = document.getElementById('wesen').dataset.stage, max = document.documentElement.scrollHeight - innerHeight; return s === 'scroll' ? max > 0 ? Math.min(1, Math.max(0, scrollY / max)) * 3 : 3 : s === 'schlupf' ? 3 : s - 1 }
   const planen = () => { if (ac.currentTime > naechster - 1) { naechster = Math.max(naechster, ac.currentTime + .05); werk.takt(naechster, stufe()); naechster += werk.DAUER } }
   const blende = (v, s) => { const g = werk.aus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + s) }
@@ -137,11 +187,11 @@ function klangwerk(ac) {
   const start = async () => {
     if (!ac) { ac = new AudioContext(); werk = klangwerk(ac) }
     clearTimeout(pause); await ac.resume(); if (!gewollt() && !start.klick || document.hidden) return
-    zeige(true); blende(.8, 2); clearInterval(uhr); planen(); uhr = setInterval(planen, 400)
+    zeige(true); blende(.25, 2); clearInterval(uhr); planen(); uhr = setInterval(planen, 400)
   }
   const stopp = () => { zeige(false); clearInterval(uhr); if (ac) { blende(0, .6); clearTimeout(pause); pause = setTimeout(() => ac.suspend(), 700) } }
   knopf.addEventListener('click', () => { start.klick = !spielt(); merke(start.klick); start.klick ? start() : stopp() })
-  // Auf der nächsten Seite weiterspielen. Sperrt der Browser das, geht es beim ersten Tippen weiter.
+  // Nach einem echten Neuladen weiterspielen. Sperrt der Browser das, geht es beim ersten Tippen weiter.
   const weiter = e => { if (gewollt() && !spielt() && !document.hidden && !knopf.contains(e?.target)) start() }
   addEventListener('click', weiter); addEventListener('keydown', weiter); weiter()
   document.addEventListener('visibilitychange', () => { if (!document.hidden) weiter(); else if (spielt()) { zeige(false); clearInterval(uhr); ac.suspend() } })
@@ -151,7 +201,9 @@ function klangwerk(ac) {
 // ---------- Nur Vorschau: Merkliste und Warenkorb im Speicher dieses Browsers ----------
 // Alle Zeilen und Kacheln liegen fertig vom echten Shop in <template id="vorlage">, hier wird nur ausgewählt und gerechnet.
 ;(() => {
-  const notfall = {}, $ = (s, w = document) => w.querySelector(s), haupt = $('#inhalt > section'), vorlage = $('#vorlage'), leer = haupt.innerHTML
+  const notfall = {}, $ = (s, w = document) => w.querySelector(s)
+  let haupt, vorlage, leer
+  const neueSeite = () => { haupt = $('#inhalt > section'); vorlage = $('#vorlage'); leer = haupt.innerHTML; alles() }
   const lesen = k => { try { const x = JSON.parse(localStorage.getItem('mindexplosion-' + k)); return Array.isArray(x) ? x : [] } catch { return notfall[k] ?? [] } }
   const schreiben = (k, x) => { notfall[k] = x; try { localStorage.setItem('mindexplosion-' + k, JSON.stringify(x)) } catch {} }
   const merk = () => new Set(lesen('merk')), korb = () => new Map(lesen('korb').filter(p => Array.isArray(p) && p[1] > 0))
@@ -205,7 +257,7 @@ function klangwerk(ac) {
     } else if (ziel(f, '/warenkorb/dazu') || ziel(f, '/warenkorb')) {
       const m = korb(), id = d.get('v'), dazu = ziel(f, '/warenkorb/dazu'), n = Math.min(20, +d.get('n') + (dazu ? m.get(id) ?? 0 : 0))
       n > 0 ? m.set(id, n) : m.delete(id); schreiben('korb', [...m])
-      if (dazu) return location.href = 'warenkorb.html'
+      if (dazu) return gehe('warenkorb.html')
       alles(); (n > 0 ? $(`.korb [name=v][value="${id}"]`)?.form.elements.n : $('.korb select, #inhalt .knopf'))?.focus()
     } else sagen('Das ist eine Vorschau. Suche und Formulare arbeiten erst im echten Shop.')
   }, true)
@@ -214,6 +266,6 @@ function klangwerk(ac) {
     e.preventDefault(); if ($('#kasse-zu')) return
     a.insertAdjacentHTML('afterend', '<p class="meldung" id="kasse-zu" role="status">Die Kasse ist in der Vorschau noch geschlossen. Bestellen geht erst im echten Shop.</p>')
   })
-  addEventListener('pageshow', e => { if (e.persisted) alles() }); addEventListener('storage', alles)
-  alles()
+  addEventListener('pageshow', e => { if (e.persisted) alles() }); addEventListener('storage', alles); addEventListener('seite', neueSeite)
+  neueSeite()
 })()
