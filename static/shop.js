@@ -108,7 +108,8 @@ const gehe = async (url, { form, zurueck } = {}) => {
     const neu = d.querySelector('.musik'), z = new URL(r.url); if (!neu || !d.getElementById('wesen')) throw 0
     z.hash = new URL(url, location).hash; const bleibt = form && z.pathname + z.search === offen ? scrollY : 0
     if (!zurueck) { history.replaceState({ y: scrollY }, ''); history[z.href === location.href ? 'replaceState' : 'pushState']({ y: 0 }, '', z); history.scrollRestoration = 'manual' }
-    wesenEnde(); neu.replaceWith(document.querySelector('.musik')); document.title = d.title; document.body.replaceChildren(...d.body.childNodes); offen = location.pathname + location.search
+    const knopf = document.querySelector('.musik'); Object.assign(knopf.dataset, neu.dataset); knopf.hidden = neu.hidden
+    wesenEnde(); neu.replaceWith(knopf); document.title = d.title; document.body.replaceChildren(...d.body.childNodes); offen = location.pathname + location.search
     wesenEnde = wesen(); dispatchEvent(new Event('seite'))
     const m = document.getElementById('inhalt'); m.tabIndex = -1; m.focus({ preventScroll: true })
     const anker = z.hash && document.getElementById(decodeURIComponent(z.hash.slice(1)))
@@ -130,49 +131,8 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
 })
 
 // ---------- Musik ----------
-// Wird im Browser erzeugt, es gibt keine Tondatei. verwandlung 0 = Raupe (dunkel, ruhig) bis 3 = Schmetterling (hell, mit Glöckchen).
-function klangwerk(ac) {
-  const DUNKEL = [[45, 52, 57, 60, 64], [41, 53, 57, 60, 64], [38, 53, 57, 60, 64], [40, 52, 55, 59, 62]]
-  const HELL = [[48, 55, 60, 64, 67, 71], [41, 57, 60, 64, 67, 71], [45, 57, 60, 64, 67, 71], [43, 55, 59, 62, 64, 69]], GLOCKEN = [72, 74, 76, 79, 81, 84, 86, 88, 91]
-  const hz = n => 440 * 2 ** ((n - 69) / 12), regler = (v, ziel) => { const g = ac.createGain(); g.gain.value = v; g.connect(ziel); return g }
-  const aus = regler(0, ac.destination), grenze = ac.createDynamicsCompressor(); grenze.threshold.value = -16; grenze.connect(aus)
-  const raum = ac.createConvolver(), L = ac.sampleRate * 4, hall = ac.createBuffer(2, L, ac.sampleRate)
-  for (let c = 0; c < 2; c++) { const d = hall.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / L) ** 3 }
-  raum.buffer = hall; raum.connect(regler(.5, grenze))
-  const ton = (form, f, cent, start, ende, wohin) => { const o = ac.createOscillator(); o.type = form; o.frequency.value = f; o.detune.value = cent; o.connect(wohin); o.start(start); o.stop(ende) }
-  const SCHLAG = 60 / 68, DAUER = SCHLAG * 8, MUSTER = [0, 2, 4, 3, 1, 3, 2, 4] // zwei ruhige 4/4-Takte je Akkord
-  const rauschen = ac.createBuffer(1, ac.sampleRate / 5, ac.sampleRate); { const d = rauschen.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 }
-  const huelle = (a, laut, an, lang, wohin) => { const g = regler(0, wohin); g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + an); g.gain.exponentialRampToValueAtTime(.0001, a + lang); return g }
-  const puls = (a, laut) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(130, a); o.frequency.exponentialRampToValueAtTime(58, a + .12); o.connect(huelle(a, laut, .012, .45, grenze)); o.start(a); o.stop(a + .5) }
-  const wisch = (a, laut) => { const q = ac.createBufferSource(), f = ac.createBiquadFilter(); q.buffer = rauschen; f.type = 'bandpass'; f.frequency.value = 6500; q.connect(f); f.connect(huelle(a, laut, .03, .16, grenze)); q.start(a) }
-  const sanft = ac.createBiquadFilter(); sanft.type = 'lowpass'; sanft.frequency.value = 1500; sanft.connect(regler(.7, grenze)); sanft.connect(regler(.5, raum))
-  let nr = 0
-  return {
-    aus, DAUER,
-    takt(t, verwandlung) {
-      const hell = verwandlung / 3, noten = (verwandlung < 1.5 ? DUNKEL : HELL)[nr++ % 4], ende = t + DAUER + 4
-      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .6; f.connect(regler(.7, grenze)); f.connect(regler(.6, raum))
-      f.frequency.setValueAtTime(350 + 500 * hell, t); f.frequency.linearRampToValueAtTime(800 + 1500 * hell, t + DAUER * .6); f.frequency.linearRampToValueAtTime(350 + 400 * hell, ende)
-      noten.forEach((n, i) => {
-        const g = regler(0, f), a = t + i * .2, laut = i ? .042 : .075
-        g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + 2.4); g.gain.setValueAtTime(laut, t + DAUER - .5); g.gain.linearRampToValueAtTime(0, ende)
-        ton('triangle', hz(n), -6, a, ende, g); ton(i ? 'sawtooth' : 'triangle', hz(n), 7, a, ende, g)
-      })
-      for (let i = 0; i < 16; i++) { // Achtel: Herzschlag auf 1 und 3, Wischen dazwischen, gezupfte Akkordtöne
-        const a = t + i * SCHLAG / 2
-        if (i % 4 === 0) puls(a, i % 8 ? .13 : .18)
-        if (i % 4 === 2) wisch(a, .035 + .02 * hell); else if (i % 2) wisch(a, .012)
-        if (i % 2 === 0 || Math.random() < .35) { const n = noten[MUSTER[i >> 1] % noten.length] + 12; ton('triangle', hz(n), 0, a, a + .9, huelle(a, i % 4 ? .035 : .05, .015, .85, sanft)) }
-      }
-      for (let i = 0, anzahl = Math.round(1 + verwandlung * 1.3); i < anzahl; i++) {
-        const a = t + Math.floor((i + Math.random()) * 16 / anzahl) * SCHLAG / 2, n = hz(GLOCKEN[Math.random() * GLOCKEN.length | 0]), seite = ac.createStereoPanner()
-        seite.pan.value = Math.random() * 1.4 - .7; seite.connect(regler(.5, grenze)); seite.connect(regler(.9, raum))
-        for (const [mal, laut, lang] of [[1, .045, 3], [2.76, .012, 1.2]]) ton('sine', n * mal, 0, a, a + lang, huelle(a, laut, .02, lang, seite))
-      }
-    }
-  }
-}
-(() => {
+// Die Klänge stehen in klang.js. Welcher heute läuft und wie laut, legt die Verwaltung fest (data-klang, data-laut am Knopf).
+;(() => {
   const knopf = document.querySelector('.musik'); if (!knopf) return
   if (!window.AudioContext) return knopf.remove()
   let ac, werk, uhr, naechster = 0, pause
@@ -181,20 +141,21 @@ function klangwerk(ac) {
   const spielt = () => knopf.getAttribute('aria-pressed') === 'true'
   musikLaeuft = spielt
   const stufe = () => { const s = document.getElementById('wesen').dataset.stage, max = document.documentElement.scrollHeight - innerHeight; return s === 'scroll' ? max > 0 ? Math.min(1, Math.max(0, scrollY / max)) * 3 : 3 : s === 'schlupf' ? 3 : s - 1 }
-  const planen = () => { if (ac.currentTime > naechster - 1) { naechster = Math.max(naechster, ac.currentTime + .05); werk.takt(naechster, stufe()); naechster += werk.DAUER } }
+  const planen = () => { while (ac.currentTime > naechster - 1) { naechster = Math.max(naechster, ac.currentTime + .05); naechster += werk.takt(naechster, stufe(), knopf.dataset.klang) } }
   const blende = (v, s) => { const g = werk.aus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + s) }
   const zeige = an => knopf.setAttribute('aria-pressed', String(an))
   const start = async () => {
     if (!ac) { ac = new AudioContext(); werk = klangwerk(ac) }
     clearTimeout(pause); await ac.resume(); if (!gewollt() && !start.klick || document.hidden) return
-    zeige(true); blende(.25, 2); clearInterval(uhr); planen(); uhr = setInterval(planen, 400)
+    zeige(true); blende(klangLautstaerke(knopf.dataset.laut), 2); clearInterval(uhr); planen(); uhr = setInterval(planen, 400)
   }
   const stopp = () => { zeige(false); clearInterval(uhr); if (ac) { blende(0, .6); clearTimeout(pause); pause = setTimeout(() => ac.suspend(), 700) } }
   knopf.addEventListener('click', () => { start.klick = !spielt(); merke(start.klick); start.klick ? start() : stopp() })
   // Nach einem echten Neuladen weiterspielen. Sperrt der Browser das, geht es beim ersten Tippen weiter.
-  const weiter = e => { if (gewollt() && !spielt() && !document.hidden && !knopf.contains(e?.target)) start() }
+  const weiter = e => { if (gewollt() && !knopf.hidden && !spielt() && !document.hidden && !knopf.contains(e?.target)) start() }
   addEventListener('click', weiter); addEventListener('keydown', weiter); weiter()
   document.addEventListener('visibilitychange', () => { if (!document.hidden) weiter(); else if (spielt()) { zeige(false); clearInterval(uhr); ac.suspend() } })
+  addEventListener('seite', () => { if (spielt()) knopf.hidden ? stopp() : blende(klangLautstaerke(knopf.dataset.laut), 1) })
   addEventListener('pageshow', e => { if (e.persisted) gewollt() ? weiter() : spielt() && stopp() })
 })()
 
