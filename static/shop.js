@@ -73,5 +73,23 @@ document.addEventListener('click', e => { if (e.target.closest('[data-drucken]')
 document.addEventListener('submit', e => { if (e.target.matches('[data-einmal]')) { if (e.target.dataset.weg) e.preventDefault(); e.target.dataset.weg = 1 } })
 addEventListener('pageshow', () => document.querySelectorAll('[data-weg]').forEach(f => delete f.dataset.weg))
 
+// Bildergalerie: Vorschaubild antippen, großes Bild wechseln
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-bild]'); if (!a || e.metaKey || e.ctrlKey) return
+  e.preventDefault(); const gross = document.querySelector('.buehne > img'); gross.src = a.href; gross.alt = a.firstElementChild.alt
+  document.querySelectorAll('[data-bild]').forEach(x => x === a ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'))
+})
+// Merken ohne Sprung an den Seitenanfang. Klappt das nicht, wird das Formular normal gesendet.
+document.addEventListener('submit', async e => {
+  const f = e.target; if (f.getAttribute('action') !== '/merken' || location.pathname === '/merkliste') return
+  e.preventDefault(); const b = f.querySelector('button'); if (b.disabled) return
+  b.disabled = true
+  try {
+    const r = await fetch('/merken', { method: 'POST', body: new URLSearchParams(new FormData(f)) }); if (!r.ok) throw 0
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html'), neu = d.querySelector(`form[action="/merken"] input[value="${f.elements.id.value}"]`).form.querySelector('button')
+    b.replaceWith(neu); neu.focus(); document.querySelector('.werk').replaceWith(d.querySelector('.werk'))
+  } catch { location.reload() }
+})
+
 const zeige = t => { let h = document.getElementById('vorschau-hinweis'); h.textContent = t }
-document.addEventListener('submit', e => { e.preventDefault(); e.stopImmediatePropagation(); zeige('Das ist nur eine Vorschau. Warenkorb, Suche und Kasse arbeiten erst im echten Shop.') }, true)
+document.addEventListener('submit', e => { e.preventDefault(); e.stopImmediatePropagation(); zeige('Das ist nur eine Vorschau. Warenkorb, Merkliste, Suche und Kasse arbeiten erst im echten Shop.') }, true)
