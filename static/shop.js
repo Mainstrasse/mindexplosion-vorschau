@@ -145,11 +145,12 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
   const blende = (v, s) => { const g = werk.aus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + s) }
   const zeige = an => knopf.setAttribute('aria-pressed', String(an))
   const start = async () => {
+    klangSitzung(true)
     if (!ac) { ac = new AudioContext(); werk = klangwerk(ac) }
     clearTimeout(pause); await ac.resume(); if (!gewollt() && !start.klick || document.hidden) return
     zeige(true); blende(klangLautstaerke(knopf.dataset.laut), 2); clearInterval(uhr); planen(); uhr = setInterval(planen, 400)
   }
-  const stopp = () => { zeige(false); clearInterval(uhr); if (ac) { blende(0, .6); clearTimeout(pause); pause = setTimeout(() => ac.suspend(), 700) } }
+  const stopp = () => { zeige(false); clearInterval(uhr); if (ac) { blende(0, .6); clearTimeout(pause); pause = setTimeout(() => { ac.suspend(); klangSitzung(false) }, 700) } }
   knopf.addEventListener('click', () => { start.klick = !spielt(); merke(start.klick); start.klick ? start() : stopp() })
   // Nach einem echten Neuladen weiterspielen. Sperrt der Browser das, geht es beim ersten Tippen weiter.
   const weiter = e => { if (gewollt() && !knopf.hidden && !spielt() && !document.hidden && !knopf.contains(e?.target)) start() }

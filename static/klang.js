@@ -33,7 +33,10 @@ const KLAENGE = {
     kick: 'o...o...', schelle: 'xoxoxoxo', bass: '0...0...', zupf: '1.2.3.2.', leiter: [77, 81, 84, 86, 89],
     melodie: [[84, 0, 81, 0, 77, 0, 81, 0], [86, 0, 0, 0, 81, 0, 0, 0], [82, 0, 86, 0, 89, 0, 86, 0], [84, 0, 0, 0, 0, 0, 0, 0]] }
 }
-const klangLautstaerke = stufe => .04 * Math.min(10, Math.max(1, +stufe || 3))
+// Kleine Handylautsprecher geben kaum Bass wieder, dort muss die Musik kräftiger sein.
+const klangLautstaerke = stufe => Math.min(1, .04 * Math.min(10, Math.max(1, +stufe || 3)) * (matchMedia('(pointer: coarse)').matches ? 5 : 1))
+// iPhone: Als Wiedergabe angemeldet, ist die Musik auch bei eingeschaltetem Stummschalter zu hören.
+const klangSitzung = an => { try { if (navigator.audioSession) navigator.audioSession.type = an ? 'playback' : 'auto' } catch {} }
 
 /** takt() plant einen Akkord ab Zeit t und gibt dessen Dauer zurück. verwandlung 0 = Raupe (dunkel) bis 3 = Schmetterling (hell). */
 function klangwerk(ac) {
