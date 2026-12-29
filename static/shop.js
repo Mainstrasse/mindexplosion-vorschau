@@ -91,5 +91,72 @@ document.addEventListener('submit', async e => {
   } catch { location.reload() }
 })
 
-const zeige = t => { let h = document.getElementById('vorschau-hinweis'); h.textContent = t }
-document.addEventListener('submit', e => { e.preventDefault(); e.stopImmediatePropagation(); zeige('Das ist nur eine Vorschau. Warenkorb, Merkliste, Suche und Kasse arbeiten erst im echten Shop.') }, true)
+// ---------- Nur Vorschau: Merkliste und Warenkorb im Speicher dieses Browsers ----------
+// Alle Zeilen und Kacheln liegen fertig vom echten Shop in <template id="vorlage">, hier wird nur ausgewählt und gerechnet.
+;(() => {
+  const notfall = {}, $ = (s, w = document) => w.querySelector(s), haupt = $('#inhalt > section'), vorlage = $('#vorlage'), leer = haupt.innerHTML
+  const lesen = k => { try { const x = JSON.parse(localStorage.getItem('mindexplosion-' + k)); return Array.isArray(x) ? x : [] } catch { return notfall[k] ?? [] } }
+  const schreiben = (k, x) => { notfall[k] = x; try { localStorage.setItem('mindexplosion-' + k, JSON.stringify(x)) } catch {} }
+  const merk = () => new Set(lesen('merk')), korb = () => new Map(lesen('korb').filter(p => Array.isArray(p) && p[1] > 0))
+  const euro = c => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(c / 100)
+  const ziel = (f, z) => f.dataset.ziel === z
+
+  const kopf = () => {
+    const n = [...korb().values()].reduce((a, b) => a + b, 0)
+    document.querySelectorAll('.werk a').forEach((a, i) => {
+      const z = i ? n : merk().size; a.ariaLabel = `${i ? 'Warenkorb' : 'Merkliste'}, ${z} Artikel`
+      $('i', a)?.remove(); if (z) a.append(Object.assign(document.createElement('i'), { textContent: z }))
+    })
+    $('.leiste a[href="warenkorb.html"]').lastChild.textContent = n ? `Korb (${n})` : 'Korb'
+  }
+  const herzen = () => document.querySelectorAll('form[data-ziel="/merken"]').forEach(f => {
+    const an = merk().has(f.elements.id.value), b = $('button', f), t = $('span', b); b.ariaPressed = String(an)
+    if (t) t.textContent = an ? 'Gemerkt' : 'Merken'
+    else b.ariaLabel = b.ariaLabel.replace(/ (merken|von der Merkliste nehmen)$/, an ? ' von der Merkliste nehmen' : ' merken')
+  })
+  const auswahl = (sel, name, drin) => { // Kopie der Vorlage, nur mit den gewählten Einträgen
+    const k = vorlage.content.cloneNode(true)
+    k.querySelectorAll(sel).forEach(x => { if (!drin.has($(`[name=${name}]`, x).value)) x.remove() })
+    return k
+  }
+  const merkseite = () => { const w = merk(), k = auswahl('.kachel', 'id', w); w.size && $('.kachel', k) ? haupt.replaceChildren(k) : haupt.innerHTML = leer }
+  const korbseite = () => {
+    const m = korb(), k = auswahl('.korb li', 'v', m); let zwischen = 0
+    const zeilen = new Map([...k.querySelectorAll('.korb li')].map(li => [$('[name=v]', li).value, li]))
+    if (!zeilen.size) return haupt.innerHTML = leer
+    for (const [id, n] of m) {
+      const li = zeilen.get(id); if (!li) continue
+      const b = li.lastElementChild, summe = b.textContent.replace(/\D/g, '') * n
+      zwischen += summe; b.textContent = euro(summe); $('select', li).value = n; $('.korb', k).append(li)
+    }
+    const { versand, frei } = vorlage.dataset, porto = +frei && zwischen >= +frei ? 0 : +versand, dd = k.querySelectorAll('.summe dd')
+    dd[0].textContent = euro(zwischen); dd[1].textContent = porto ? euro(porto) : 'kostenlos'; dd[2].textContent = euro(zwischen + porto)
+    haupt.replaceChildren(k)
+  }
+  const alles = () => {
+    if (vorlage?.dataset.art === 'merk') merkseite()
+    if (vorlage?.dataset.art === 'korb') korbseite()
+    herzen(); kopf()
+  }
+  const sagen = t => { const h = $('#vorschau-hinweis'); h.textContent = t; h.scrollIntoView({ block: 'nearest' }) }
+
+  document.addEventListener('submit', e => {
+    const f = e.target; e.preventDefault(); e.stopImmediatePropagation()
+    const d = new FormData(f, e.submitter)
+    if (ziel(f, '/merken')) {
+      const w = merk(), id = d.get('id'); w.delete(id) || w.add(id); schreiben('merk', [...w]); alles()
+    } else if (ziel(f, '/warenkorb/dazu') || ziel(f, '/warenkorb')) {
+      const m = korb(), id = d.get('v'), dazu = ziel(f, '/warenkorb/dazu'), n = Math.min(20, +d.get('n') + (dazu ? m.get(id) ?? 0 : 0))
+      n > 0 ? m.set(id, n) : m.delete(id); schreiben('korb', [...m])
+      if (dazu) return location.href = 'warenkorb.html'
+      alles(); (n > 0 ? $(`.korb [name=v][value="${id}"]`)?.form.elements.n : $('.korb select, #inhalt .knopf'))?.focus()
+    } else sagen('Das ist eine Vorschau. Suche und Formulare arbeiten erst im echten Shop.')
+  }, true)
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-kasse]'); if (!a) return
+    e.preventDefault(); if ($('#kasse-zu')) return
+    a.insertAdjacentHTML('afterend', '<p class="meldung" id="kasse-zu" role="status">Die Kasse ist in der Vorschau noch geschlossen. Bestellen geht erst im echten Shop.</p>')
+  })
+  addEventListener('pageshow', e => { if (e.persisted) alles() }); addEventListener('storage', alles)
+  alles()
+})()
