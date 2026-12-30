@@ -1,7 +1,7 @@
 // Musik des Shops. Sie entsteht im Browser, es gibt keine Tondateien und keine fremden Aufnahmen.
 // Jeder Klangteppich ist eine Beschreibung: Tempo, Akkorde (als MIDI-Noten) und Muster in Achteln.
 // Muster: x = betont, o = leise, . = Pause. In zupf und bass stehen Ziffern für den Akkordton. pegel gleicht die Lautstärken an.
-// hell: Akkorde für Seiten mit Puppe und Schmetterling. Ein neuer Klang braucht auch einen Eintrag in lib/musik.mjs.
+// piano: weiches E-Piano statt gezupfter Töne. hell: Akkorde für Seiten mit Puppe und Schmetterling. Ein neuer Klang braucht auch einen Eintrag in lib/musik.mjs.
 const KLAENGE = {
   verwandlung: { bpm: 68, schlaege: 8, pegel: 1, flaeche: 1, glocken: 1.3,
     akkorde: [[45, 52, 57, 60, 64], [41, 53, 57, 60, 64], [38, 53, 57, 60, 64], [40, 52, 55, 59, 62]],
@@ -16,6 +16,20 @@ const KLAENGE = {
   samt: { bpm: 76, schlaege: 4, pegel: 1.35, swing: .16, flaeche: .5, nach: 1.6, glocken: .15,
     akkorde: [[41, 57, 60, 64, 67], [40, 55, 59, 62, 67], [38, 53, 57, 60, 64], [43, 53, 57, 59, 64]],
     kick: 'x..o.x..', klatsch: '..o...o.', hut: 'oxoxoxox', bass: '0..0.0..', zupf: '1.3..2.4', stab: 'x..o....', leiter: [76, 79, 81, 84] },
+  abendrot: { bpm: 126, schlaege: 8, pegel: 1.55, piano: 1, flaeche: .3, nach: 1.6, glocken: 0,
+    akkorde: [[38, 57, 60, 64, 65], [43, 53, 57, 59, 64], [48, 55, 59, 62, 64], [45, 55, 61, 64, 70]],
+    kick: 'o..oo..oo..oo..o', schelle: 'xoxoxoxo', klick: 'x..x..x...x..x..', bass: '0..11..00..11..0', stab: 'x..o..x...x..o..', leiter: [76, 79, 81],
+    melodie: [[0, 0, 77, 0, 76, 0, 0, 72, 0, 0, 74, 0, 0, 0, 0, 0], [0, 0, 76, 0, 74, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 74, 0, 71, 0, 0, 67, 0, 0, 76, 0, 0, 0, 0, 0], []] },
+  blauestunde: { bpm: 66, schlaege: 4, pegel: 1.5, piano: 1, swing: .3, flaeche: .35, nach: 2, glocken: .08,
+    akkorde: [[36, 55, 58, 62, 63], [41, 55, 57, 60, 63], [46, 53, 57, 60, 62], [43, 53, 59, 63, 65]],
+    kick: 'o...o...', wisch: 'x.xox.xo', bass: '0.2.3.2.', stab: 'x..o....', leiter: [75, 79, 82],
+    melodie: [[0, 0, 79, 77, 75, 0, 74, 0], [0, 0, 0, 72, 0, 0, 0, 0], [0, 0, 77, 0, 74, 72, 70, 0], [71, 0, 0, 0, 0, 0, 0, 0], [], [0, 0, 75, 0, 79, 0, 81, 0], [77, 0, 0, 0, 74, 0, 0, 0], []] },
+  seidenfaden: { bpm: 86, schlaege: 8, pegel: 1.2, piano: 1, flaeche: .75, nach: 2.5, glocken: .4,
+    akkorde: [[40, 55, 59, 62, 66], [48, 55, 59, 64, 66], [45, 55, 60, 64, 71], [47, 57, 62, 66, 69]],
+    kick: 'x....o..x..o....', klatsch: '....o.......o...', hut: '..o.o.oo..o.o.o.', bass: '0.....0.0..0....', zupf: '1..3..4...2..3..', leiter: [76, 78, 83, 86] },
+  mitternacht: { bpm: 112, schlaege: 8, pegel: 1.3, piano: 1, flaeche: .5, nach: 1.5, glocken: .1,
+    akkorde: [[41, 56, 60, 63, 67], [46, 56, 60, 62, 65], [39, 55, 58, 62, 65], [48, 55, 58, 63, 65]],
+    kick: 'x.x.x.x.', klatsch: '..o...o.', hut: '.x.x.x.x', bass: '0..0..0.0..0.00.', stab: '.x..x....x..o...', leiter: [77, 80, 84, 87] },
   fluegelschlag: { bpm: 104, schlaege: 4, pegel: 1.35, flaeche: .45, nach: 1, glocken: 0,
     akkorde: [[48, 55, 60, 64, 67], [43, 55, 59, 62, 67], [45, 57, 60, 64, 69], [41, 57, 60, 65, 69]],
     kick: 'x..ox...', klatsch: '..x...x.', hut: '.o.x.o.x', bass: '0..00.0.', stab: 'x..x..o.', leiter: [79, 84],
@@ -70,6 +84,12 @@ function klangwerk(ac) {
         g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(laut, a + (lang ? 2.4 : .5)); g.gain.setValueAtTime(laut, t + dauer - (lang ? .5 : .1)); g.gain.linearRampToValueAtTime(0, ende)
         ton('triangle', hz(n), -6, a, ende, g); ton(i ? 'sawtooth' : 'triangle', hz(n), 7, a, ende, g)
       })
+      // Angeschlagener Ton: gezupft oder als E-Piano mit kurzem Glockenanteil
+      const taste = (n, a, laut, lang) => {
+        ton(k.piano ? 'sine' : 'triangle', hz(n), 0, a, a + lang + .05, huelle(a, laut, .012, lang, zart))
+        if (k.piano) { ton('sine', hz(n + 12), 4, a, a + lang * .7, huelle(a, laut * .3, .01, lang * .65, zart)); ton('sine', hz(n) * 7, 0, a, a + .2, huelle(a, laut * .09, .004, .18, zart)) }
+      }
+      const klick = geraeusch('bandpass', 2600)
       const melodie = k.melodie?.[nr % k.melodie.length] ?? []
       for (let i = 0; i < schritte; i++) {
         const a = t + (i + (i % 2 ? k.swing ?? 0 : 0)) * achtel; let w, z
@@ -77,11 +97,12 @@ function klangwerk(ac) {
         if (w = wucht(zeichen(k.wisch, i))) wisch(a, .035 * w, .03, .16)
         if (w = wucht(zeichen(k.hut, i))) hut(a, .022 * w, .004, .07)
         if (w = wucht(zeichen(k.klatsch, i))) klatsch(a, .1 * w, .004, .17)
+        if (w = wucht(zeichen(k.klick, i))) klick(a, .05 * w, .002, .05)
         if (w = wucht(zeichen(k.schelle, i))) schelle(a, .03 * w, .004, .12)
-        if ((z = zeichen(k.bass, i)) !== '.') { const f = hz(noten[z] + (noten[z] < 40 ? 12 : 0) + (zeichen(k.oktave, i) === 'x' ? 12 : 0)), g = huelle(a, .1, .015, achtel * 1.5, tief); ton('sawtooth', f, 0, a, a + achtel * 1.6, g); ton('triangle', f, 0, a, a + achtel * 1.6, g) }
-        if ((z = zeichen(k.zupf, i)) !== '.') ton('triangle', hz(noten[z % noten.length] + 12), 0, a, a + .9, huelle(a, i % 4 ? .035 : .05, .015, .85, zart))
-        if (w = wucht(zeichen(k.stab, i))) for (const n of noten.slice(1)) ton('triangle', hz(n), 0, a, a + .7, huelle(a, .028 * w, .01, .6, zart))
-        if (z = melodie[i]) { ton('triangle', hz(z), 0, a, a + 1, huelle(a, .06, .012, .9, zart)); ton('sine', hz(z + 12), 0, a, a + .5, huelle(a, .012, .01, .45, zart)) }
+        if ((z = zeichen(k.bass, i)) !== '.') { const f = hz(noten[z] + (noten[z] < 40 ? 12 : noten[z] > 52 ? -12 : 0) + (zeichen(k.oktave, i) === 'x' ? 12 : 0)), g = huelle(a, .1, .015, achtel * 1.5, tief); ton('sawtooth', f, 0, a, a + achtel * 1.6, g); ton('triangle', f, 0, a, a + achtel * 1.6, g) }
+        if ((z = zeichen(k.zupf, i)) !== '.') taste(noten[z % noten.length] + 12, a, i % 4 ? .035 : .05, .85)
+        if (w = wucht(zeichen(k.stab, i))) for (const n of noten.slice(1)) taste(n, a, .028 * w, k.piano ? .9 : .6)
+        if (z = melodie[i]) { taste(z, a, .06, .9); ton('sine', hz(z + 12), 0, a, a + .5, huelle(a, .012, .01, .45, zart)) }
       }
       // Glöckchen, zufällig auf das Achtelraster verteilt. Bei kurzen Akkorden ist glocken die Häufigkeit.
       const anzahl = k.schlaege > 4 ? Math.round(1 + verwandlung * k.glocken) : Math.random() < k.glocken ? 1 : 0
