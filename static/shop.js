@@ -240,7 +240,8 @@ addEventListener('submit', e => { // Warenkorb, Merkliste und Filter. Kasse und 
       n > 0 ? m.set(id, n) : m.delete(id); schreiben('korb', [...m])
       if (dazu) return gehe('warenkorb.html')
       alles(); (n > 0 ? $(`.korb [name=v][value="${id}"]`)?.form.elements.n : $('.korb select, #inhalt .knopf'))?.focus()
-    } else sagen('Das ist eine Vorschau. Suche und Formulare arbeiten erst im echten Shop.')
+    } else if (ziel(f, '/newsletter')) sagen('Das ist eine Vorschau. Zum Newsletter anmelden kann man sich erst im echten Shop.')
+    else sagen('Das ist eine Vorschau. Suche und Formulare arbeiten erst im echten Shop.')
   }, true)
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-kasse]'); if (!a) return
